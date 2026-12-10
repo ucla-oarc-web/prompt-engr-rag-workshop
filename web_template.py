@@ -48,15 +48,6 @@ css = '''
   color: black;  
 }
 
-.page-title-wrapper {
-    text-align:center;
-}
-.page-title-wrapper h1{
-    font-family: cursive;
-}
-.page-title-wrapper h4{
-    color: black;
-}
 .hr-sidebar {
   display: block;
   height: 1px;
@@ -216,12 +207,6 @@ sidebar_howto = '''
 </div>
 '''
 
-
-page_title = '''
-<div class="page-title-wrapper">
-    <h1>BruinRag</h1>
-</div>
-'''
 
 script_save_to_note = '''
 <script>

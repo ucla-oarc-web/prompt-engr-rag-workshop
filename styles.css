@@ -20,16 +20,6 @@ div.stFileUploaderFileName {
 	color: black;
 }
 
-h1#bruinrag {
-	color: black;
-	position: fixed;
-    bottom: 85px;
-    z-index: 10000;
-    text-align: center;
-    margin: 0 auto;
-    width: 70%;
-}
-
 .st-emotion-cache-1v0mbdj {
 	border: 1px solid white;
 }
@@ -54,31 +44,8 @@ section.stMain .st-d1 {
 	background: #e3e8ee !important;
 }
 
-section.stMain div[data-testid="stTextInputRootElement"] {
-	border-radius: 25px;
-	width: 50%;
-	margin: 0 auto;
-}
-
 section.stMain div[data-testid="stVerticalBlockBorderWrapper"] div[data-testid="stCheckbox"] {	
 	margin-top: 10%;
-}
-
-section.stMain div[data-testid="stTextInput"] {
-	background-color: white;
-	border-top-left-radius: 1.5rem;
-  	border-top-right-radius: 1.5rem;
-    padding: 45px;
-    position: fixed;
-    bottom: 0px;
-    z-index: 1000;
-    width: 70%;
-}
-
-section.stMain div.stDownloadButton button {
-	position: relative;
-	bottom: 6rem;
-	left: 55%;
 }
 
 /*
@@ -204,7 +171,66 @@ div[data-testid="stMarkdownContainer"] ol {
 .stTooltipHoverTarget > svg {
     stroke: rgb(255, 255, 255) !important;
     stroke-width: 2.25;
+}
 
 /*.st-emotion-cache-ue6h4q div.st-emotion-cache-l9bjmx p {
 	color: black;
 }*/
+/* Larger "Generating answer..." spinner */
+div[data-testid="stSpinner"] > div > :first-child {
+	width: 2.25rem !important;
+	height: 2.25rem !important;
+	border-width: 0.25rem !important;
+}
+
+div[data-testid="stSpinner"] p {
+	font-size: 1.35rem !important;
+	font-weight: 600;
+}
+
+/* "Compare models" toggle in the sidebar: black dot, white label */
+section[data-testid="stSidebar"] div[data-testid="stCheckbox"] label[data-baseweb="checkbox"] > div:first-child > div {
+	background-color: black !important;
+}
+
+section[data-testid="stSidebar"] div[data-testid="stCheckbox"] [data-testid="stWidgetLabel"] p {
+	color: white !important;
+}
+
+/* Model answers in compare mode: always black text.
+   (Several rules above turn lists, headings and spans white for the blue sidebar.) */
+div[class*="st-key-answer-card-"],
+div[class*="st-key-answer-card-"] * {
+	color: black !important;
+}
+
+/* Sidebar radio buttons (Compare: Models / System prompts / ...): white labels, black selected circle */
+section[data-testid="stSidebar"] [data-testid="stRadio"] label[data-baseweb="radio"] p {
+	color: white !important;
+}
+
+section[data-testid="stSidebar"] [data-testid="stRadio"] label[data-baseweb="radio"] > div:first-child {
+	background: white !important;
+	border-color: white !important;
+}
+
+section[data-testid="stSidebar"] [data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) > div:first-child {
+	background: black !important;
+}
+
+/* Small helper text (st.caption) in the sidebar */
+section[data-testid="stSidebar"] [data-testid="stCaptionContainer"],
+section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p {
+	color: rgba(255, 255, 255, 0.85) !important;
+	opacity: 1 !important;
+}
+
+/* Help (?) icons are white for the blue sidebar (rule above); use dark grey on the light main area */
+section.stMain .stTooltipHoverTarget > svg {
+	stroke: rgb(49, 51, 63) !important;
+}
+
+/* Headings inside the "Select a Data Source" dialog (white dialog background) */
+div[role="dialog"] h3 {
+	color: black !important;
+}
