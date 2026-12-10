@@ -4,6 +4,7 @@ RAG retrieves only the few rows most similar to a question, so it cannot answer 
 ("which tracks fit a wedding?"). Here the model looks at all rows, a batch at a time, and labels each one.
 """
 import json
+import re
 import time
 
 import pandas as pd
@@ -54,15 +55,44 @@ def build_batch_prompt(instruction, labels, rows_text):
     )
 
 
+UNQUOTED_LABEL = re.compile(r'("label"\s*:\s*)([A-Za-z][A-Za-z0-9 _&/-]*?)(\s*[,}])')
+
+
+def repair_json(text):
+    """Fix the most common mistake without JSON mode: a label written without quotes ("label": RAVE)."""
+    return UNQUOTED_LABEL.sub(r'\1"\2"\3', text)
+
+
+def extract_items(text):
+    """Find the result objects in the model's reply.
+
+    We don't use Ollama's JSON mode (it makes generation about 4x slower), so the reply may wrap the JSON in
+    extra text or a ```json code block, or have a small mistake. Try the whole JSON first; if that fails,
+    read each {...} object on its own so one broken entry doesn't lose the whole batch.
+    """
+    text = repair_json(text)
+    start, end = text.find("{"), text.rfind("}")
+    if start != -1 and end > start:
+        try:
+            data = json.loads(text[start:end + 1])
+            items = data.get("results", []) if isinstance(data, dict) else data
+            if isinstance(items, list) and items:
+                return items
+        except json.JSONDecodeError:
+            pass
+    items = []
+    for match in re.finditer(r"\{[^{}]*\}", text):
+        try:
+            items.append(json.loads(match.group(0)))
+        except json.JSONDecodeError:
+            continue
+    return items
+
+
 def parse_results(text):
-    """Return {id: (label, reason)} from the model's JSON, ignoring anything malformed."""
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError:
-        return {}
-    items = data.get("results", []) if isinstance(data, dict) else data
+    """Return {id: (label, reason)} from the model's reply, ignoring anything malformed."""
     parsed = {}
-    for item in items if isinstance(items, list) else []:
+    for item in extract_items(text):
         if not isinstance(item, dict):
             continue
         try:
@@ -85,7 +115,9 @@ def analyze_batch(llm, instruction, labels, batch, data_columns):
 
 
 def run_analysis(table, instruction, labels, model):
-    llm = Ollama(model=model, temperature=0, format="json", num_ctx=CONTEXT_TOKENS)
+    # No format="json": Ollama's JSON mode checks every token and was ~4x slower with llama3 on a laptop.
+    # The prompt still asks for JSON; parse_results() handles imperfect replies and missing rows are retried.
+    llm = Ollama(model=model, temperature=0, num_ctx=CONTEXT_TOKENS)
     data_columns = [c for c in table.columns if c not in ("ID", "File", "Row")]
     batches = [table.iloc[i:i + BATCH_SIZE] for i in range(0, len(table), BATCH_SIZE)]
     answers = {}
