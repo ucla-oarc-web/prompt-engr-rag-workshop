@@ -146,14 +146,22 @@ def run_analysis(table, instruction, labels, model):
     }
 
 
-def render_panel(model):
-    """The 'Analyze all rows' panel. Shown only when the current data source is a CSV."""
+def short_name(model):
+    return model.removesuffix(":latest")
+
+
+def render_panel(models):
+    """The 'Analyze all rows' panel. Shown only when the current data source is a CSV.
+
+    models: one model, or several when the sidebar compares models (each analyzes every row, results side by side).
+    """
     csv_tables = st.session_state.get("csv_tables")
     if not csv_tables:
         return
     table = combine_tables(csv_tables)
     files = ", ".join(name for name, _ in csv_tables)
     analysis = st.session_state.get("row_analysis")
+    model_names = " and ".join(models) if len(models) <= 2 else ", ".join(models[:-1]) + f" and {models[-1]}"
 
     panel = st.container(key="row-analysis-panel")  # key gives a CSS class for styling in styles.css
     with panel.expander(f"Analyze all rows · {files} · {len(table):,} rows", expanded=analysis is not None):
@@ -167,39 +175,94 @@ def render_panel(model):
                                     key="row_analysis_labels")
         labels = [l.strip().upper() for l in labels_text.split(",") if l.strip()]
         batches = -(-len(table) // BATCH_SIZE)
-        st.caption(f"{len(table):,} rows → {batches} request(s) of up to {BATCH_SIZE} rows to {model}.")
-        if len(table) > ROW_WARNING:
-            st.warning(f"{len(table):,} rows can take a long time with a local model. "
+        if len(models) == 1:
+            st.caption(f"{len(table):,} rows → {batches} request(s) of up to {BATCH_SIZE} rows to {models[0]}.")
+        else:
+            st.caption(f"{len(table):,} rows → {batches} request(s) of up to {BATCH_SIZE} rows to each of "
+                       f"{len(models)} models (from Compare answers in the sidebar), one model after the other.")
+        if len(table) * len(models) > ROW_WARNING:
+            st.warning(f"{len(table):,} rows × {len(models)} model(s) can take a long time with local models. "
                        "Consider a smaller sample for a live demo.")
 
-        if st.button(f"Analyze {len(table):,} rows with {model}", type="primary", disabled=not labels):
-            st.session_state.row_analysis = run_analysis(table, instruction, labels, model)
+        if st.button(f"Analyze {len(table):,} rows with {model_names}", type="primary", disabled=not labels):
+            runs = [run_analysis(table, instruction, labels, m) for m in models]
+            st.session_state.row_analysis = {"runs": runs, "labels": labels, "id": str(time.time())}
             st.rerun()
 
         if analysis:
-            render_results(analysis)
+            if len(analysis["runs"]) == 1:
+                render_results(analysis["runs"][0], analysis["id"])
+            else:
+                render_comparison(analysis)
 
 
-def render_results(analysis):
+def label_order(labels, counts_index):
+    """Allowed labels first (in the user's order), then anything else the models came up with."""
+    return [l for l in labels if l in counts_index] + [l for l in counts_index if l not in labels]
+
+
+def report_odd_labels(counts, labels, who=""):
+    unexpected = [l for l in counts.index if l not in labels and l != NO_ANSWER]
+    if NO_ANSWER in counts:
+        st.warning(f"{who}{int(counts[NO_ANSWER])} row(s) got no answer from the model, even after a retry.")
+    if unexpected:
+        st.info(f"{who}The model also used labels you didn't allow: {', '.join(unexpected)}.")
+
+
+def render_results(analysis, analysis_id):
     result = analysis["table"]
     rows = len(result)
     st.markdown(f"**Results** · {analysis['model']} · {rows:,} rows in {analysis['seconds']:.0f} s "
                 f"({analysis['batches']} requests)")
 
     counts = result["Label"].value_counts()
-    shown_labels = [l for l in analysis["labels"] if l in counts] + \
-                   [l for l in counts.index if l not in analysis["labels"]]
+    shown_labels = label_order(analysis["labels"], counts.index)
     cols = st.columns(max(1, len(shown_labels)))
     for col, label in zip(cols, shown_labels):
         col.metric(label, int(counts[label]))
+    report_odd_labels(counts, analysis["labels"])
 
-    unexpected = [l for l in counts.index if l not in analysis["labels"] and l != NO_ANSWER]
-    if NO_ANSWER in counts:
-        st.warning(f"{int(counts[NO_ANSWER])} row(s) got no answer from the model, even after a retry.")
-    if unexpected:
-        st.info(f"The model also used labels you didn't allow: {', '.join(unexpected)}.")
-
-    selected = st.multiselect("Show labels", options=shown_labels, default=shown_labels, key="row_analysis_filter")
+    selected = st.multiselect("Show labels", options=shown_labels, default=shown_labels,
+                              key=f"row_analysis_filter_{analysis_id}")
     st.dataframe(result[result["Label"].isin(selected)], hide_index=True, width="stretch")
     st.download_button("Download results as CSV", result.to_csv(index=False).encode("utf-8"),
                        file_name="row_analysis.csv", mime="text/csv")
+
+
+def render_comparison(analysis):
+    """Several models labelled the same rows: one table with their labels side by side."""
+    runs, labels, analysis_id = analysis["runs"], analysis["labels"], analysis["id"]
+    names = [short_name(r["model"]) for r in runs]
+    data = runs[0]["table"].drop(columns=["Label", "Reason"])  # File, Row and the CSV columns (same for every run)
+    model_labels = pd.DataFrame({n: r["table"]["Label"] for n, r in zip(names, runs)})
+    agree = (model_labels.nunique(axis=1) == 1) & (model_labels.iloc[:, 0] != NO_ANSWER)
+
+    timing = " · ".join(f"{n} {r['seconds']:.0f} s" for n, r in zip(names, runs))
+    st.markdown(f"**Results** · {len(data):,} rows · {timing}")
+
+    st.metric("Models agree", f"{int(agree.sum())} of {len(data)} rows",
+              help="Rows where every model chose the same label.")
+    all_counts = {n: r["table"]["Label"].value_counts() for n, r in zip(names, runs)}
+    every_label = label_order(labels, pd.concat(all_counts.values()).index.unique())
+    counts_table = pd.DataFrame({n: [int(c.get(l, 0)) for l in every_label] for n, c in all_counts.items()},
+                                index=pd.Index(every_label, name="Label"))
+    st.caption("Rows per label, by model")
+    st.dataframe(counts_table, width="content")
+    for n, c in all_counts.items():
+        report_odd_labels(c, labels, who=f"{n}: ")
+
+    result = pd.concat([model_labels.add_suffix(" label")], axis=1)
+    result.insert(len(names), "Agree", agree.map({True: "yes", False: "no"}))
+    for n, r in zip(names, runs):
+        result[f"{n} reason"] = r["table"]["Reason"]
+    result = pd.concat([result, data], axis=1)
+
+    only_disagree = st.toggle("Show only rows where the models disagree", key=f"row_analysis_disagree_{analysis_id}")
+    selected = st.multiselect("Show labels (a row is shown if any model chose one of them)",
+                              options=every_label, default=every_label, key=f"row_analysis_filter_{analysis_id}")
+    shown = model_labels.isin(selected).any(axis=1)
+    if only_disagree:
+        shown &= ~agree
+    st.dataframe(result[shown], hide_index=True, width="stretch")
+    st.download_button("Download results as CSV", result.to_csv(index=False).encode("utf-8"),
+                       file_name="row_analysis_compare.csv", mime="text/csv")

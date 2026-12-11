@@ -745,7 +745,11 @@ def main():
     if "comparisons" not in st.session_state:
         st.session_state.comparisons = []
 
-    row_analysis.render_panel(llm_model)
+    # "Analyze all rows" follows the sidebar: when comparing models, every selected model labels every row.
+    if compare_mode and compare_by == COMPARE_MODELS and len(compare_models) >= 2:
+        row_analysis.render_panel(compare_models)
+    else:
+        row_analysis.render_panel([llm_model])
 
     if compare_mode:
         compare_summary = {
@@ -753,7 +757,7 @@ def main():
             COMPARE_PROMPTS: f"{llm_model} with " + (", ".join(compare_prompts) or "no prompts selected"),
             COMPARE_RAG: llm_model,
         }[compare_by]
-        st.caption(f"Comparing {compare_by.lower()}: {compare_summary}")
+        st.caption(f"Chat questions compare {compare_by.lower()}: {compare_summary}")
         for index, comparison in enumerate(st.session_state.comparisons):
             render_comparison(comparison, index)
     else:

@@ -234,3 +234,12 @@ section.stMain .stTooltipHoverTarget > svg {
 div[role="dialog"] h3 {
 	color: black !important;
 }
+
+/* Toggles in the main area (e.g. "Show only rows where the models disagree"): the default track matches the page
+   background, so only the white dot was visible. Grey track when off, red (like the buttons) when on. */
+section.stMain div[data-testid="stCheckbox"] label[data-baseweb="checkbox"] > div:first-child {
+	background-color: rgb(163, 168, 180) !important;
+}
+section.stMain div[data-testid="stCheckbox"] label[data-baseweb="checkbox"]:has(input:checked) > div:first-child {
+	background-color: rgb(255, 75, 75) !important;
+}
